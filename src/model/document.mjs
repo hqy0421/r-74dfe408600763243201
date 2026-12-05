@@ -3,6 +3,54 @@ export const SHAPE_LABELS = { ring: "圆环", triangle: "三角", cross: "十字
 export const LIMITS = { objects: 150, cells: 40, vertices: 24 };
 export const DOTS = { diameter: 1.5, pitch: 2.5, advance: 6 };
 
+// 触点：触符轮廓上可绑定凸线端点的约定位置，单位偏移乘以触符笔画半径 symbolEdge。
+// 各形状尽量共用同名触点（如 n、s），换形状时同名触点的绑定可以保留。
+export const ANCHORS = {
+  ring: {
+    n: [0, -1], ne: [Math.SQRT1_2, -Math.SQRT1_2], e: [1, 0], se: [Math.SQRT1_2, Math.SQRT1_2],
+    s: [0, 1], sw: [-Math.SQRT1_2, Math.SQRT1_2], w: [-1, 0], nw: [-Math.SQRT1_2, -Math.SQRT1_2],
+  },
+  triangle: { n: [0, -1], ne: [0.5, -0.075], se: [1, 0.85], s: [0, 0.85], sw: [-1, 0.85], nw: [-0.5, -0.075] },
+  cross: { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] },
+  square: { n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0], nw: [-1, -1] },
+};
+export const ANCHOR_LABELS = { n: "北", ne: "东北", e: "东", se: "东南", s: "南", sw: "西南", w: "西", nw: "西北" };
+
+export const symbolEdge = size => size / 2 - 0.65;
+
+export function anchorPoint(shape, x, y, size, key) {
+  const [dx, dy] = ANCHORS[shape][key];
+  const edge = symbolEdge(size);
+  return { x: x + dx * edge, y: y + dy * edge };
+}
+
+const round = value => Math.round(value * 100) / 100;
+
+// 把绑定的凸线端点重新贴到触符触点上；中间折点和未绑定的端点保持不动。
+// 工作稿、画板、校查与凸印页都使用这里算出的同一个接点。
+export function resolveBinds(doc) {
+  let changed = false;
+  const objects = doc.objects.map(object => {
+    if (object.kind !== "line" || !object.binds) return object;
+    const points = object.points.slice();
+    let moved = false;
+    for (const [bind, index] of [[object.binds.start, 0], [object.binds.end, points.length - 1]]) {
+      if (!bind) continue;
+      const target = doc.objects.find(item => item.id === bind.object);
+      if (!target || target.kind !== "symbol" || !Object.hasOwn(ANCHORS[target.shape] ?? {}, bind.point)) continue;
+      const at = anchorPoint(target.shape, target.x, target.y, target.size, bind.point);
+      if (points[index].x !== round(at.x) || points[index].y !== round(at.y)) {
+        points[index] = { x: round(at.x), y: round(at.y) };
+        moved = true;
+      }
+    }
+    if (!moved) return object;
+    changed = true;
+    return { ...object, points };
+  });
+  return changed ? { ...doc, objects } : doc;
+}
+
 export function validate(doc) {
   const fail = message => { throw new Error(message); };
   const number = (value, lo, hi) => Number.isFinite(value) && value >= lo && value <= hi;
@@ -32,10 +80,34 @@ export function validate(doc) {
         const next = object.points[i + 1];
         return next && Math.hypot(point.x - next.x, point.y - next.y) < 0.5;
       })) fail("相邻折点须至少相隔 0.5 毫米。");
+      const binds = object.binds;
+      if (binds !== undefined) {
+        if (typeof binds !== "object" || binds === null || Array.isArray(binds)) fail("凸线绑定格式无效。");
+        for (const end of ["start", "end"]) {
+          const bind = binds[end];
+          if (bind === undefined) continue;
+          if (typeof bind !== "object" || bind === null || Array.isArray(bind)
+              || typeof bind.object !== "string" || typeof bind.point !== "string") fail("凸线绑定格式无效。");
+        }
+      }
     } else if (object.kind === "symbol") {
       if (!position(object.x) || !position(object.y) || !SHAPES.includes(object.shape)
           || !number(object.size, 4, 32)) fail("触符形状、尺寸或位置无效。");
     } else fail("未知图元类型。");
+  }
+  const byId = new Map(objects.map(object => [object.id, object]));
+  for (const object of objects) {
+    if (object.kind !== "line" || !object.binds) continue;
+    for (const [end, bind] of [["起点", object.binds.start], ["终点", object.binds.end]]) {
+      if (!bind) continue;
+      const target = byId.get(bind.object);
+      if (!target || target.kind !== "symbol")
+        fail("凸线「" + object.name + "」的" + end + "绑定了不存在的触符，请先在凸线上解除该绑定。");
+      if (!Object.hasOwn(ANCHORS[target.shape], bind.point))
+        fail("凸线「" + object.name + "」的" + end + "绑在触符「" + target.name + "」没有的触点「"
+          + (Object.hasOwn(ANCHOR_LABELS, bind.point) ? ANCHOR_LABELS[bind.point] : bind.point)
+          + "」上，请先调整该绑定。");
+    }
   }
   const seen = new Set();
   if (!Array.isArray(legend) || legend.length > SHAPES.length) fail("图例数量无效。");
@@ -44,7 +116,15 @@ export function validate(doc) {
       fail("图例形状、名称或盲文无效，同一触符只用一个条目。");
     seen.add(entry.shape);
   }
-  return doc;
+  const settled = resolveBinds(doc);
+  for (const object of settled.objects) {
+    if (object.kind !== "line" || !object.binds) continue;
+    if (object.points.some((point, i) => {
+      const next = object.points[i + 1];
+      return next && Math.hypot(point.x - next.x, point.y - next.y) < 0.5;
+    })) fail("凸线「" + object.name + "」的绑定触点离相邻折点不足 0.5 毫米，请先移动折点。");
+  }
+  return settled;
 }
 
 export function replaceObject(doc, id, replacement) {

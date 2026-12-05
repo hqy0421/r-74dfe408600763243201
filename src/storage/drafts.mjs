@@ -33,12 +33,12 @@ export class History {
   get canRedo() { return this.#future.length > 0; }
 
   commit(doc) {
-    validate(doc);
-    if (JSON.stringify(doc) === JSON.stringify(this.current)) return false;
+    const next = validate(doc);
+    if (JSON.stringify(next) === JSON.stringify(this.current)) return false;
     this.#past.push(this.current);
     if (this.#past.length > 60) this.#past.shift();
     this.#future = [];
-    this.current = doc;
+    this.current = next;
     return true;
   }
 

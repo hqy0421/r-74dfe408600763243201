@@ -1,4 +1,4 @@
-import { DOTS } from "../model/document.mjs";
+import { ANCHORS, anchorPoint, DOTS, symbolEdge } from "../model/document.mjs";
 
 const point = (x, y) => ({ x, y });
 const capsule = (a, b, radius) => ({ a, b, radius });
@@ -41,7 +41,7 @@ function lineInk({ points, width, pattern }) {
 }
 
 function symbolInk(shape, x, y, size) {
-  const edge = size / 2 - 0.65;
+  const edge = symbolEdge(size);
   if (shape === "cross") {
     return [capsule(point(x - edge, y), point(x + edge, y), 0.65),
       capsule(point(x, y - edge), point(x, y + edge), 0.65)];
@@ -72,9 +72,19 @@ function group(id, name, kind, ink, placement) {
 export function buildScene(doc) {
   const groups = doc.objects.map(object => {
     const { id, name, kind, x, y } = object;
-    if (kind === "line") return group(id, name, kind, lineInk(object), object.points[0]);
+    if (kind === "line") {
+      const bindEnds = [];
+      if (object.binds?.start) bindEnds.push(object.points[0]);
+      if (object.binds?.end) bindEnds.push(object.points[object.points.length - 1]);
+      return { ...group(id, name, kind, lineInk(object), object.points[0]), bindEnds };
+    }
     const ink = kind === "braille" ? braille(object.cells, x, y) : symbolInk(object.shape, x, y, object.size);
-    return group(id, name, kind, ink, point(x, y));
+    const built = group(id, name, kind, ink, point(x, y));
+    if (kind === "symbol") {
+      built.anchors = Object.keys(ANCHORS[object.shape]).map(key =>
+        ({ key, ...anchorPoint(object.shape, x, y, object.size, key) }));
+    }
+    return built;
   });
   const { height, margin } = doc.paper;
   const captions = [];

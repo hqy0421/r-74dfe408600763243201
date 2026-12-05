@@ -134,6 +134,9 @@ h2 { font-size: 1.1rem; }
 #board .handle { fill: transparent; stroke: transparent; }
 #board .page-edge { stroke: #a09c90; fill: none; stroke-dasharray: 2 2; }
 #board .legend-caption { font-family: sans-serif; fill: var(--muted); }
+#board circle.anchor, #board .selected circle.anchor, #board .warning circle.anchor { fill: #fffdf7; stroke: #8a6d1d; stroke-width: .3; }
+#board .anchor-caption { font-family: sans-serif; fill: #8a6d1d; }
+#board circle.bound, #board .selected circle.bound, #board .warning circle.bound { fill: none; stroke: #23644c; stroke-width: .5; }
 button, .button, input, select { color: inherit; font: inherit; }
 button, .button { display: inline-flex; align-items: center; min-height: 44px; padding: .35rem .63rem; border: 1px solid var(--border); border-radius: .48rem; background: #fffdf7; cursor: pointer; }
 button:disabled { opacity: .58; cursor: default; }

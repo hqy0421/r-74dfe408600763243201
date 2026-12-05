@@ -1,17 +1,17 @@
 import { escapeText } from "../output/svg.mjs";
-import { formatCells, LIMITS, SHAPES, SHAPE_LABELS } from "../model/document.mjs";
+import { ANCHORS, ANCHOR_LABELS, formatCells, LIMITS, SHAPES, SHAPE_LABELS } from "../model/document.mjs";
 
 export function option(value, label, selected) {
   return '<option value="' + escapeText(value) + '"' + (value === selected ? " selected" : "") + '>' + escapeText(label) + '</option>';
 }
 
-export function field(name, label, value, type = "text") {
-  const settings = type === "number" ? ' step="any"' : ' maxlength="250"';
+export function field(name, label, value, type = "text", readonly = false) {
+  const settings = (type === "number" ? ' step="any"' : ' maxlength="250"') + (readonly ? " readonly" : "");
   return '<label>' + label + '<input required name="' + name + '" type="' + type + '"' + settings
     + ' value="' + escapeText(value) + '"></label>';
 }
 
-const number = (name, label, value) => field(name, label, value, "number");
+const number = (name, label, value, readonly = false) => field(name, label, value, "number", readonly);
 const shapeField = (options, value) => '<label>形状<select name="shape">'
   + options.map(shape => option(shape, SHAPE_LABELS[shape], value)).join("") + '</select></label>';
 const cellText = cells => field("cells", "盲文点号（用空格分单元，0 为空）", formatCells(cells));
@@ -27,7 +27,25 @@ function cellEditor(cells, current) {
     + (cells.length === 1 ? ' disabled' : '') + '>删除此格</button></div></fieldset>';
 }
 
-export function objectFields(object, cell) {
+function bindFields(object, doc) {
+  const symbols = (doc?.objects ?? []).filter(item => item.kind === "symbol");
+  const select = (end, label) => {
+    const current = object.binds?.[end];
+    const value = current ? current.object + ":" + current.point : "";
+    const options = [option("", "不绑定", value)];
+    for (const symbol of symbols) {
+      for (const key of Object.keys(ANCHORS[symbol.shape])) {
+        options.push(option(symbol.id + ":" + key, symbol.name + " · " + ANCHOR_LABELS[key], value));
+      }
+    }
+    return "<label>" + label + '<select name="bind-' + end + '">' + options.join("") + "</select></label>";
+  };
+  return '<fieldset><legend>端点绑定</legend>' + select("start", "起点触点") + select("end", "终点触点")
+    + '<p class="hint">绑定后线头贴在所选触点：拖动或缩放触符时线头跟随，中间折点不动；'
+    + "净距校查只放行触点周围的接触，线途中再碰到同一触符仍会报出。</p></fieldset>";
+}
+
+export function objectFields(object, cell, doc) {
   if (!object) return '<p class="hint">选中图元后可以编辑。</p>';
   const label = field("name", "对象名称", object.name);
   const coords = '<div class="fields">' + number("x", "X（毫米）", object.x)
@@ -36,11 +54,15 @@ export function objectFields(object, cell) {
   if (object.kind === "braille") {
     fields = coords + cellEditor(object.cells, cell) + cellText(object.cells);
   } else if (object.kind === "line") {
-    const controls = object.points.map((p, i) => '<fieldset><legend>折点 ' + (i + 1) + '</legend><div class="fields">'
-      + number("x" + i, "X（毫米）", p.x) + number("y" + i, "Y（毫米）", p.y) + '</div>'
-      + (object.points.length > 2 ? '<button type="button" data-remove-vertex="' + i + '">删除折点</button>' : '') + '</fieldset>').join("");
+    const bound = index => Boolean(index === 0 && object.binds?.start)
+      || Boolean(index === object.points.length - 1 && object.binds?.end);
+    const controls = object.points.map((p, i) => '<fieldset><legend>折点 ' + (i + 1)
+      + (bound(i) ? "（已绑定触点）" : "") + '</legend><div class="fields">'
+      + number("x" + i, "X（毫米）", p.x, bound(i)) + number("y" + i, "Y（毫米）", p.y, bound(i)) + '</div>'
+      + (object.points.length > 2 && !bound(i) ? '<button type="button" data-remove-vertex="' + i + '">删除折点</button>' : "") + '</fieldset>').join("");
     fields = '<label>线型<select name="pattern">' + option("solid", "实线", object.pattern)
       + option("dashed", "虚线", object.pattern) + '</select></label>' + number("width", "线宽（毫米）", object.width)
+      + bindFields(object, doc)
       + controls + (object.points.length < LIMITS.vertices ? '<button type="button" data-add-vertex>追加折点</button>' : '');
   } else {
     fields = coords + shapeField(SHAPES, object.shape) + number("size", "触符大小（毫米）", object.size);

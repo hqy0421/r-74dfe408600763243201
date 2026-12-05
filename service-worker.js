@@ -1,4 +1,4 @@
-const cacheName = "fairtouch-editor-v2";
+const cacheName = "fairtouch-editor-v3";
 const root = new URL(self.registration.scope);
 const addresses = [
   "./", "./index.html", "./style.css", "./manifest.webmanifest", "./touch-icon.svg",

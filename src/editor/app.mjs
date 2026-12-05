@@ -51,7 +51,7 @@ function renderBoard(model = current()) {
   const scene = buildScene(model);
   const issues = inspectPage(model, scene);
   board.innerHTML = svgPage(model.title, scene, {
-    editor: true, selected: highlight || selection, warned: new Set(issues.flatMap(issue => issue.ids))
+    editor: true, selected: highlight || selection, warned: new Set(issues.flatMap(issue => issue.ids)), anchors: true
   });
   $("paper-label").textContent = model.title + " · " + model.paper.width + " × " + model.paper.height + " 毫米";
   $("check-summary").textContent = issues.length ? issues.length + " 项待处理" : "通过";
@@ -71,7 +71,7 @@ function renderForms() {
   activeCell = Math.min(activeCell, (findSelected()?.cells?.length ?? 1) - 1);
   $("objects").innerHTML = model.objects.length
     ? model.objects.map(item => option(item.id, item.name, selection)).join("") : option("", "没有图元", "");
-  $("object-form").innerHTML = objectFields(findSelected(), activeCell);
+  $("object-form").innerHTML = objectFields(findSelected(), activeCell, model);
   $("legend-list").innerHTML = model.legend.length
     ? model.legend.map(row => option(row.shape, row.label, activeLegend)).join("") : option("", "没有图例", "");
   $("legend-form").innerHTML = legendFields(model, activeLegend);
@@ -181,8 +181,19 @@ function editedObject(form) {
   const data = new FormData(form);
   const base = { ...object, name: textValue(data, "name") };
   if (object.kind === "line") {
-    return { ...base, width: numeric(data, "width"), pattern: textValue(data, "pattern"),
+    const binds = {};
+    for (const end of ["start", "end"]) {
+      const value = textValue(data, "bind-" + end);
+      if (value) {
+        const [target, anchor] = value.split(":");
+        binds[end] = { object: target, point: anchor };
+      }
+    }
+    const edited = { ...base, width: numeric(data, "width"), pattern: textValue(data, "pattern"),
       points: object.points.map((_, i) => ({ x: numeric(data, "x" + i), y: numeric(data, "y" + i) })) };
+    if (Object.keys(binds).length) edited.binds = binds;
+    else delete edited.binds;
+    return edited;
   }
   const positioned = { ...base, x: numeric(data, "x"), y: numeric(data, "y") };
   return object.kind === "braille" ? { ...positioned, cells: parseCells(textValue(data, "cells")) }
@@ -233,7 +244,10 @@ objectForm.addEventListener("click", e => {
       const points = object.points.slice();
       if (addVertex !== undefined) {
         const last = points.at(-1);
-        points.push({ x: last.x + 8, y: last.y });
+        const extra = { x: last.x + 8, y: last.y };
+        // 终点已绑定时把新折点插到终点前，避免新端点被吸回触点而贴住旧终点。
+        if (object.binds?.end) points.splice(points.length - 1, 0, extra);
+        else points.push(extra);
       } else points.splice(Number(removeVertex), 1);
       return replaceObject(current(), selection, { ...object, points });
     });
