@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2eee5">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>FairTouch · 触读教材制版</title>
+</head>
+<body>
+  <header class="mast">
+    <div><span class="brand">FairTouch</span><h1>触读教材制版</h1></div>
+    <div class="mast-status">
+      <span id="save-status" role="status"></span>
+      <span id="offline-status" role="status"></span>
+      <button type="button" id="enable-update" hidden>保存并更新</button>
+    </div>
+  </header>
+  <main class="layout">
+    <section class="work" aria-labelledby="board-title">
+      <div class="section-top">
+        <div><h2 id="board-title">触读页</h2><p id="paper-label"></p></div>
+        <div class="actions">
+          <button id="undo" type="button">撤销</button>
+          <button id="redo" type="button">重做</button>
+        </div>
+      </div>
+      <div id="board" aria-label="毫米画板"></div>
+      <p class="hint">拖曳或点选图元。也可从对象列表选取并用毫米坐标定位。</p>
+      <div class="actions">
+        <button class="primary" id="download" type="button">下载凸印 SVG</button>
+        <button id="print" type="button">打印实际尺寸</button>
+        <button id="lesson-shelf" type="button">打开教材架</button>
+        <button id="press-proof" type="button">试压与量尺</button>
+        <button id="measure-layout" type="button">检查版面实距</button>
+        <button id="teaching-guide" type="button">课堂讲解</button>
+        <button id="compare-layout" type="button">对照改版</button>
+      </div>
+      <p id="notice" role="status" aria-live="polite"></p>
+    </section>
+
+    <aside class="tools" aria-label="制版工具">
+      <section>
+        <div class="section-top"><h2>净距校查</h2><span id="check-summary"></span></div>
+        <ul id="issues"></ul>
+        <button id="preflight-report" type="button">印前检查单</button>
+      </section>
+      <section>
+        <h2>图元</h2>
+        <div class="actions">
+          <button type="button" data-add="braille">加盲文</button>
+          <button type="button" data-add="line">加凸线</button>
+          <button type="button" data-add="symbol">加触符</button>
+        </div>
+        <label>选取对象<select id="objects"></select></label>
+        <form id="object-form"></form>
+      </section>
+      <section>
+        <h2>页底图例</h2>
+        <p class="hint">每行由触符形状、提示文字及凸印盲文点号组成。</p>
+        <label>图例条目<select id="legend-list"></select></label>
+        <form id="legend-form"></form>
+        <button id="legend-add" type="button">添加图例</button>
+      </section>
+      <section>
+        <h2>页面与工作稿</h2>
+        <form id="paper-form"></form>
+        <div class="actions">
+          <button id="save-draft" type="button">下载工作稿</button>
+          <label class="button" for="open-draft">打开工作稿</label>
+          <input id="open-draft" class="visually-hidden" type="file" accept=".json,application/json">
+          <button id="sample" type="button">载入示例</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+  <dialog id="ft-workbench" class="ft-tool" aria-label="FairTouch 教材工具"></dialog>
+  <div id="print-sheet" aria-hidden="true"></div>
+  <script type="module" src="./src/editor/app.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "id": "./",
+  "name": "FairTouch 触读教材制版",
+  "short_name": "FairTouch",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2eee5",
+  "theme_color": "#f2eee5",
+  "lang": "zh-CN",
+  "icons": [
+    {"src": "./touch-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
